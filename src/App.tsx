@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import { Clock, MapPin, Loader2, Star } from 'lucide-react';
+import { AlarmClock, BedDouble, Coffee, Droplets, Info, Lightbulb, Loader2, MapPin, MoonStar, Repeat, Star, Sun, Sunrise, Thermometer, Timer, UtensilsCrossed } from 'lucide-react';
 import moonIcon from '@assets/moon.svg';
 import lanternIcon from '@assets/lantern.svg';
-import datesIcon from '@assets/dates.svg';
 
 interface SleepCycle {
   cycles: number;
@@ -695,16 +694,8 @@ function App() {
             <img src={lanternIcon} alt="Moroccan lantern" className="w-10 h-10" />
           </div>
           <p className="text-[#d4af37]/90 text-lg mb-2">
-            Plan your sleep schedule for a blessed Ramadan
+            Sleep plan for Suhoor &amp; Fajr
           </p>
-          <p className="inline-block px-4 py-1 rounded-full bg-[#d4af37]/10 border border-[#d4af37]/40 text-[#d4af37] text-sm font-medium tracking-wide mb-2">
-            🪔 Suhoor nights • lantern light before Fajr
-          </p>
-          <div className="flex items-center justify-center gap-3 mb-2">
-            <img src={datesIcon} alt="Dates for Suhoor" className="h-8 w-auto" />
-            <span className="text-[#e9dcc3] text-sm">Dates on the table, night still quiet, Fajr ahead</span>
-            <img src={datesIcon} alt="Dates for Suhoor" className="h-8 w-auto -scale-x-100" />
-          </div>
           <div className="flex flex-col items-center gap-1">
             <p className="text-[#e9dcc3] text-sm font-medium">
               {hijriDate && `${hijriDate.day} ${hijriDate.month.en} ${hijriDate.year} AH`}
@@ -717,18 +708,15 @@ function App() {
 
         {/* UX flow: three steps, in order, so a first-time visitor
             knows what to do without reading the whole page. */}
-        <ol className="grid gap-3 md:grid-cols-3 mb-8 text-sm">
-          <li className="bg-[#122f28]/70 rounded-lg p-3 border border-[#d4af37]/40 flex gap-3 items-start">
-            <span className="flex-shrink-0 w-6 h-6 rounded-full bg-[#d4af37] text-[#071e1b] font-bold flex items-center justify-center">1</span>
-            <span><strong className="text-[#d4af37]">Pick your city.</strong><br /><span className="text-[#e9dcc3]/80">We fetch Fajr for that city, for the next Fajr, not just today.</span></span>
+        <ol className="grid grid-cols-3 gap-3 mb-8 text-sm text-center">
+          <li className="bg-[#122f28]/70 rounded-lg p-3 border border-[#d4af37]/40 flex flex-col items-center gap-1">
+            <MapPin className="w-5 h-5 text-[#d4af37]" /><strong className="text-[#d4af37]">1 · City</strong>
           </li>
-          <li className="bg-[#122f28]/70 rounded-lg p-3 border border-[#d4af37]/40 flex gap-3 items-start">
-            <span className="flex-shrink-0 w-6 h-6 rounded-full bg-[#d4af37] text-[#071e1b] font-bold flex items-center justify-center">2</span>
-            <span><strong className="text-[#d4af37]">Check Fajr.</strong><br /><span className="text-[#e9dcc3]/80">That is the deadline your whole night is planned around.</span></span>
+          <li className="bg-[#122f28]/70 rounded-lg p-3 border border-[#d4af37]/40 flex flex-col items-center gap-1">
+            <Sunrise className="w-5 h-5 text-[#d4af37]" /><strong className="text-[#d4af37]">2 · Fajr</strong>
           </li>
-          <li className="bg-[#122f28]/70 rounded-lg p-3 border border-[#d4af37]/40 flex gap-3 items-start">
-            <span className="flex-shrink-0 w-6 h-6 rounded-full bg-[#d4af37] text-[#071e1b] font-bold flex items-center justify-center">3</span>
-            <span><strong className="text-[#d4af37]">Plan your night.</strong><br /><span className="text-[#e9dcc3]/80">Start from your bedtime, or work backwards from the wake time you want.</span></span>
+          <li className="bg-[#122f28]/70 rounded-lg p-3 border border-[#d4af37]/40 flex flex-col items-center gap-1">
+            <MoonStar className="w-5 h-5 text-[#d4af37]" /><strong className="text-[#d4af37]">3 · Plan</strong>
           </li>
         </ol>
 
@@ -797,10 +785,7 @@ function App() {
               <p className="text-sm text-[#e9dcc3]">
                 Showing times for: <span className="font-medium text-[#f5f0e6]">{location.displayName ?? placeDisplayName(location.city, location.state, location.country)}</span>
               </p>
-              <p className="text-xs text-[#d4af37]/80">
-                Pick a place from the list to update times. Saved on this device, so you only enter it once.
-                Place search is free, by Nominatim / © OpenStreetMap contributors.
-              </p>
+              <p className="text-xs text-[#d4af37]/80">✓ Saved on this device · Free search, Nominatim</p>
             </div>
           </div>
 
@@ -832,9 +817,7 @@ function App() {
                   Hanafi
                 </label>
               </div>
-              <p className="mt-2 text-xs text-[#e9dcc3]/60">
-                ISNA method for all prayers. Hanafi only moves Asr later; Fajr and Suhoor times do not change. Saved on this device.
-              </p>
+              <p className="mt-2 text-xs text-[#e9dcc3]/60">ISNA · Hanafi moves Asr only</p>
             </fieldset>
             {loading ? (
               <div className="flex items-center justify-center h-[200px]">
@@ -903,9 +886,7 @@ function App() {
 
         <div className="bg-[#122f28]/70 backdrop-blur-sm rounded-xl p-6 shadow-lg mb-8 border border-[#d4af37]/40 hover:border-[#d4af37] transition-colors">
           <h2 className="text-xl font-semibold mb-2 text-[#d4af37]">3. Plan your night</h2>
-          <p className="text-sm text-[#e9dcc3]/80 mb-4">
-            Two ways to the same night. Start from when you go to bed, or work backwards from when you want to wake.
-          </p>
+          <p className="text-sm text-[#e9dcc3]/80 mb-4">Bedtime → wake time, or wake time → bedtime.</p>
           <div className="flex flex-wrap gap-2 mb-6" role="group" aria-label="Planning direction">
             <button
               type="button"
@@ -913,7 +894,7 @@ function App() {
               onClick={() => { setPlannerMode('bedtime'); trackEvent('planner_mode_bedtime'); }}
               className={`px-4 py-2 rounded-lg text-sm font-medium border transition-colors ${plannerMode === 'bedtime' ? 'bg-[#d4af37] text-[#071e1b] border-[#d4af37]' : 'bg-[#071e1b]/70 text-[#e9dcc3] border-[#d4af37]/40 hover:border-[#d4af37]'}`}
             >
-              I know my bedtime
+              <span className="inline-flex items-center gap-2"><BedDouble className="w-4 h-4" /> Bedtime</span>
             </button>
             <button
               type="button"
@@ -921,7 +902,7 @@ function App() {
               onClick={() => { setPlannerMode('wake'); trackEvent('planner_mode_wake'); }}
               className={`px-4 py-2 rounded-lg text-sm font-medium border transition-colors ${plannerMode === 'wake' ? 'bg-[#d4af37] text-[#071e1b] border-[#d4af37]' : 'bg-[#071e1b]/70 text-[#e9dcc3] border-[#d4af37]/40 hover:border-[#d4af37]'}`}
             >
-              I know my wake-up time
+              <span className="inline-flex items-center gap-2"><AlarmClock className="w-4 h-4" /> Wake time</span>
             </button>
           </div>
 
@@ -944,9 +925,7 @@ function App() {
                 <p className="mt-2 text-sm text-[#d4af37]">
                   Actual sleep start: {formatInstant(new Date(effectiveBedTime.getTime() + 15 * 60000), displayTimezone)}
                 </p>
-                <p className="mt-2 text-xs text-[#e9dcc3]/60">
-                  Bedtime is anchored to Fajr: an evening bedtime counts as the night before Fajr, an after-midnight bedtime counts as the same morning as Fajr.
-                </p>
+                <p className="mt-2 text-xs text-[#e9dcc3]/60">🌙 Evening = night before Fajr · After midnight = same morning</p>
               </div>
             </div>
           ) : (
@@ -963,9 +942,7 @@ function App() {
                     onChange={(event) => { setDesiredWakeTime(event.target.value); setDesiredWakeTouched(true); trackEvent('bedtime_changed'); }}
                     className="w-full bg-[#071e1b]/70 text-[#f5f0e6] px-4 py-2 rounded-lg border border-[#d4af37]/40 focus:ring-2 focus:ring-[#d4af37] focus:border-[#d4af37] focus:outline-none"
                   />
-                  <p className="mt-2 text-xs text-[#e9dcc3]/60">
-                    Defaults to 60 minutes before Fajr. Change it to the time you want for Suhoor.
-                  </p>
+                  <p className="mt-2 text-xs text-[#e9dcc3]/60">⏰ Defaults to Fajr − 60 min</p>
                 </div>
                 <div>
                   <span className="block text-sm font-medium text-[#e9dcc3] mb-2">Sleep I want:</span>
@@ -982,9 +959,7 @@ function App() {
                       </button>
                     ))}
                   </div>
-                  <p className="mt-2 text-xs text-[#e9dcc3]/60">
-                    Actual sleep, not time in bed. Adults generally need at least 7 hours of sleep regularly.
-                  </p>
+                  <p className="mt-2 text-xs text-[#e9dcc3]/60">Actual sleep, not time in bed · ≥7h recommended</p>
                 </div>
               </div>
 
@@ -1017,7 +992,7 @@ function App() {
                     <p className="text-sm text-yellow-300 mt-2">That bedtime has already passed for this Fajr. Use this as tomorrow&rsquo;s plan, or pick a shorter sleep target or a later wake time.</p>
                   )}
                   <div className="mt-4 pt-3 border-t border-[#d4af37]/20">
-                    <p className="text-xs font-medium text-[#e9dcc3]/70 mb-2">Other sleep targets, same wake time:</p>
+                    <p className="text-xs font-medium text-[#e9dcc3]/70 mb-2">Also, same wake time:</p>
                     <ul className="grid gap-1 sm:grid-cols-2 text-sm text-[#e9dcc3]/80">
                       {sleepTargetOptions.map((target) => {
                         const bed = new Date(desiredWakeInstant.getTime() - (target + 15) * MILLISECONDS_IN_MINUTE);
@@ -1028,9 +1003,7 @@ function App() {
                         );
                       })}
                     </ul>
-                    <p className="text-xs text-[#e9dcc3]/60 mt-3">
-                      This is a sleep-duration plan, not a cycle plan — you may wake mid-cycle, which can feel groggier than a cycle-aligned wake time. For a cycle-aligned option, use &ldquo;I know my bedtime&rdquo; above.
-                    </p>
+                    <p className="text-xs text-[#e9dcc3]/60 mt-3">⏱ Duration plan, not cycle plan — try &ldquo;Bedtime&rdquo; for cycle-aligned times.</p>
                   </div>
                 </div>
               )}
@@ -1065,15 +1038,15 @@ function App() {
             <div className="grid grid-cols-3 gap-4">
               <div className="flex items-center gap-3">
                 <div className="w-4 h-4 rounded-full bg-teal-500"></div>
-                <span className="text-sm font-medium text-[#e9dcc3]">✨ Suggested Suhoor window</span>
+                <span className="text-sm font-medium text-[#e9dcc3]">✨ Suggested</span>
               </div>
               <div className="flex items-center gap-3">
                 <div className="w-4 h-4 rounded-full bg-yellow-600"></div>
-                <span className="text-sm font-medium text-[#e9dcc3]">⚡️ Tight Suhoor window</span>
+                <span className="text-sm font-medium text-[#e9dcc3]">⚡️ Tight</span>
               </div>
               <div className="flex items-center gap-3">
                 <div className="w-4 h-4 rounded-full bg-red-500"></div>
-                <span className="text-sm font-medium text-[#e9dcc3]">😴 Missed Suhoor</span>
+                <span className="text-sm font-medium text-[#e9dcc3]">😴 Missed</span>
               </div>
             </div>
           </div>
@@ -1197,88 +1170,32 @@ function App() {
             </>
           ) : (
             <p className="text-sm text-[#e9dcc3]/80">
-              You are planning from your wake-up time, so your recommended bedtime is shown above, in step 3.
-              Switch back to &ldquo;I know my bedtime&rdquo; to see cycle-aligned wake-up times instead.
+              Your bedtime is shown above, in step 3. Switch to 🛏 Bedtime for cycle-aligned wake times.
             </p>
           )}
         </div>
 
         <div className="mt-4 space-y-4">
-          <div className="bg-[#071e1b]/70 backdrop-blur-sm rounded-lg p-4 border border-[#d4af37]/40">
-            <p className="text-sm text-[#e9dcc3]/80">
-              A Suhoor planning aid, not a medical or certified sleep app.
-              Wake-up times are estimates based on average 90-minute cycles
-              and a 15-minute fall-asleep buffer. They are suggestions to
-              help you wake in time for Suhoor and Fajr feeling less groggy,
-              not a guarantee. Fajr is fetched for the actual target date
-              (today after midnight, tomorrow in the evening), in your
-              city&rsquo;s timezone. If you regularly wake groggy, snore heavily,
-              or struggle to stay asleep, please speak to a clinician.
-            </p>
-          </div>
-          <div className="bg-[#071e1b]/70 backdrop-blur-sm rounded-lg p-4 text-sm text-[#e9dcc3]/80 border border-[#d4af37]/40">
-            <div className="flex items-start gap-2">
-              <img src={moonIconPath} alt="Moon" className="w-4 h-4 text-[#d4af37] mt-0.5" />
-              <p>
-                Includes 15-minute buffer to account for time to fall asleep. 
-                Each sleep cycle is about 90 minutes, but real cycles vary roughly 70-120 minutes, so these are estimates, not exact times. Green times give you 20-90 minutes 
-                before Fajr, a suggested window for Suhoor.
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-[#071e1b]/70 backdrop-blur-sm rounded-lg p-4 border border-[#d4af37]/40">
-            <div className="flex items-start gap-2 mb-3">
-              <div className="flex-shrink-0">
-                <Clock className="w-4 h-4 text-[#d4af37] mt-1" />
-              </div>
-              <div className="space-y-2">
-                <h3 className="text-sm font-semibold text-[#d4af37]">About Sleep Cycles</h3>
-                <p className="text-sm text-[#e9dcc3]/80">
-                  Sleep cycles typically last 70-120 minutes, with each cycle consisting of different stages of sleep. The calculator uses an average of 90 minutes for planning. 
-                  Waking up at the end of a cycle helps you feel more refreshed.
-                </p>
-                <div className="pt-2 space-y-1">
-                  <p className="text-xs text-[#e9dcc3]/60">Academic Reference:</p>
-                  <ul className="text-xs text-[#e9dcc3] space-y-1">
-                    <li>
-                      <a href="https://www.sleepfoundation.org/stages-of-sleep" 
-                         target="_blank" 
-                         rel="noopener noreferrer"
-                         className="hover:text-[#d4af37] underline">
-                        "Stages of Sleep" - National Sleep Foundation
-                      </a>
-                    </li>
-                  </ul>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="bg-[#071e1b]/70 backdrop-blur-sm rounded-lg p-4 border border-[#d4af37]/40">
-            <div className="flex items-start gap-2 mb-3">
-              <div className="flex-shrink-0">
-                <Clock className="w-4 h-4 text-[#d4af37] mt-1" />
-              </div>
-              <div className="space-y-2">
-                <h3 className="text-sm font-semibold text-[#d4af37]">🌙 Set yourself up for a good night's sleep</h3>
-                <p className="text-sm text-[#e9dcc3]/80">
-                  A good wake-up starts the night before. These are general
-                  habits, not medical advice, and they work best together,
-                  not as a single trick.
-                </p>
-                <ul className="text-sm text-[#e9dcc3]/80 space-y-2 list-disc list-inside">
-                  <li>Keep bedtime and wake time as regular as you can, even on non-fasting days — regularity strengthens your body clock.</li>
-                  <li>Wind down 30 minutes before bed: dim the lights, put screens down, and leave heavy news and work for tomorrow.</li>
-                  <li>Keep the room cool, dark, and quiet — around 65°F / 18°C if you can — so street light or early light does not wake you early.</li>
-                  <li>After Iftar, keep caffeine low. Caffeine blocks sleep pressure and can fragment deep sleep, even when you still fall asleep — so try smaller amounts, or non-caffeinated or decaf versions, especially close to bedtime.</li>
-                  <li>Keep Suhoor and Iftar balanced, not too heavy, spicy, or sugary right before bed. Spread water between Iftar and Suhoor instead of one big rush at Suhoor.</li>
-                  <li>After Fajr, get morning light and a short walk. It helps shake off grogginess and anchors the next night's sleep.</li>
-                  <li>If you nap in the day, keep it short — about 20–30 minutes — or a full cycle, and not too late, so night sleep still comes easily.</li>
-                  <li>When you wake, turn the light on, drink water, and move. No snooze — grogginess fades faster with light and movement than with lying back down.</li>
-                </ul>
-              </div>
-            </div>
-          </div>
+          <p className="text-xs text-[#e9dcc3]/70 flex items-start gap-2">
+            <Info className="w-4 h-4 text-[#d4af37] flex-shrink-0 mt-0.5" />
+            <span>Estimates, not medical advice · 90-min cycles (70–120 min) · 15-min buffer · Green = 20–90 min before Fajr · Fajr fetched for the target date, in your city&rsquo;s timezone. <a href="https://www.sleepfoundation.org/stages-of-sleep" target="_blank" rel="noopener noreferrer" className="hover:text-[#d4af37] underline">Sleep Foundation ↗</a></span>
+          </p>
+          <details className="bg-[#071e1b]/70 backdrop-blur-sm rounded-lg p-4 border border-[#d4af37]/40">
+            <summary className="text-sm font-semibold text-[#d4af37] cursor-pointer list-none flex items-center gap-2">
+              <MoonStar className="w-4 h-4" /> 🌙 Sleep well tonight — 8 habits
+            </summary>
+            <ul className="mt-3 grid gap-3 sm:grid-cols-2 text-sm text-[#e9dcc3]/80">
+              <li className="flex items-center gap-2"><Repeat className="w-4 h-4 text-[#d4af37] flex-shrink-0" /> Same times daily</li>
+              <li className="flex items-center gap-2"><MoonStar className="w-4 h-4 text-[#d4af37] flex-shrink-0" /> Wind down 30 min</li>
+              <li className="flex items-center gap-2"><Thermometer className="w-4 h-4 text-[#d4af37] flex-shrink-0" /> Cool, dark, quiet · ~65°F</li>
+              <li className="flex items-center gap-2"><Coffee className="w-4 h-4 text-[#d4af37] flex-shrink-0" /> Low caffeine after Iftar</li>
+              <li className="flex items-center gap-2"><UtensilsCrossed className="w-4 h-4 text-[#d4af37] flex-shrink-0" /> Light Iftar &amp; Suhoor</li>
+              <li className="flex items-center gap-2"><Sun className="w-4 h-4 text-[#d4af37] flex-shrink-0" /> Morning light + walk</li>
+              <li className="flex items-center gap-2"><Timer className="w-4 h-4 text-[#d4af37] flex-shrink-0" /> Nap 20–30 min</li>
+              <li className="flex items-center gap-2"><Lightbulb className="w-4 h-4 text-[#d4af37] flex-shrink-0" /> Light + <Droplets className="w-4 h-4 text-[#d4af37] flex-shrink-0" /> water, no snooze</li>
+            </ul>
+            <p className="text-xs text-[#e9dcc3]/60 mt-3">General habits, not medical advice.</p>
+          </details>
         </div>
       </div>
     </div>
