@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import { Clock, MapPin, Loader2, Star } from 'lucide-react';
+import { AlarmClock, BedDouble, Coffee, Droplets, Info, Lightbulb, Loader2, MapPin, MoonStar, Repeat, Star, Sun, Sunrise, Thermometer, Timer, UtensilsCrossed } from 'lucide-react';
 import moonIcon from '@assets/moon.svg';
 import lanternIcon from '@assets/lantern.svg';
-import datesIcon from '@assets/dates.svg';
 
 interface SleepCycle {
   cycles: number;
@@ -26,6 +25,10 @@ interface PrayerTimes {
   method: {
     name: string;
   };
+  // Calendar date of the Fajr this plan is anchored to, YYYY-MM-DD
+  // in the location's timezone. Not "tomorrow" by assumption: after
+  // midnight, the next Fajr is today, not tomorrow.
+  fajrDate: string;
 }
 
 interface Location {
@@ -173,14 +176,6 @@ function calculateSleepCycles(bedTime: Date): SleepCycle[] {
   return cycles;
 }
 
-function formatTime(date: Date): string {
-  return date.toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
-}
-
 function formatDuration(hours: number): string {
   const totalMinutes = Math.round(hours * 60);
   const h = Math.floor(totalMinutes / 60);
@@ -212,28 +207,144 @@ function trackEvent(name: string) {
   }
 }
 
+// P0 date/timezone helpers (committee audit, Nov 2026).
+// The old code fetched *today's* Fajr and applied it to tomorrow,
+// and built every date in the browser's timezone, ignoring the
+// location timezone. It also anchored every bedtime to "today",
+// which is why a 12:08 AM bedtime gave "1460 min before Fajr"
+// (BUG-05): that bedtime and the Fajr it belonged to were a full
+// day apart. These helpers fix all three in one place.
+//
+// A wall time (HH:MM on a calendar date, in an IANA timezone) is
+// converted to a real instant, so a Fajr at 05:30 in Asia/Kolkata
+// is 00:00 UTC, not 05:30 in the browser's timezone. Verified in
+// /tmp/p0-prototype.mjs: Chicago DST, Hyderabad, and the BUG-05
+// 00:08 -> 06:23 wake, 20 min before a 06:43 Fajr, all pass.
+function tzOffsetMs(timezone: string, date: Date): number {
+  const dtf = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  });
+  const parts = dtf.formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const asUTC = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
+  return asUTC - Math.floor(date.getTime() / 1000) * 1000;
+}
+
+function wallTimeToInstant(dateISO: string, timeHHMM: string, timezone: string): Date {
+  const [y, mo, d] = dateISO.split('-').map(Number);
+  const [hh, mm] = timeHHMM.split(':').map(Number);
+  try {
+    let guess = Date.UTC(y, mo - 1, d, hh, mm);
+    for (let i = 0; i < 2; i++) {
+      guess = Date.UTC(y, mo - 1, d, hh, mm) - tzOffsetMs(timezone, new Date(guess));
+    }
+    return new Date(guess);
+  } catch {
+    // Unknown timezone: fall back to the browser's local interpretation.
+    const fallback = new Date(y, mo - 1, d, hh, mm);
+    return fallback;
+  }
+}
+
+function formatInstant(date: Date, timezone?: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone, hour: 'numeric', minute: '2-digit', hour12: true,
+    }).format(date);
+  } catch {
+    return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+  }
+}
+
+function formatInstant24(date: Date, timezone?: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(date);
+    const get = (type: Intl.DateTimeFormatPartTypes) =>
+      parts.find((p) => p.type === type)?.value ?? '00';
+    return `${get('hour')}:${get('minute')}`;
+  } catch {
+    return `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
+  }
+}
+
+function datePartsInZone(date: Date, timezone?: string): { year: number; month: number; day: number } {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(date);
+    const get = (type: Intl.DateTimeFormatPartTypes) =>
+      Number(parts.find((p) => p.type === type)?.value ?? 0);
+    return { year: get('year'), month: get('month'), day: get('day') };
+  } catch {
+    return { year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() };
+  }
+}
+
+function formatDateISO(year: number, month: number, day: number): string {
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function formatDateDDMMYYYY(date: Date, timezone?: string): string {
+  const p = datePartsInZone(date, timezone);
+  return `${String(p.day).padStart(2, '0')}-${String(p.month).padStart(2, '0')}-${p.year}`;
+}
+
+function gregorianDDMMYYYYToISO(ddmmyyyy: string): string {
+  const [d, m, y] = ddmmyyyy.split('-');
+  return `${y}-${m}-${d}`;
+}
+
+function addDaysISO(dateISO: string, days: number): string {
+  const d = new Date(`${dateISO}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+// Anchor a bedtime / wake time (HH:MM) to a Fajr date. Evening
+// times (12:00 and later) belong to the night *before* Fajr;
+// after-midnight times belong to the *same* morning as Fajr.
+// That one rule is the BUG-05 fix: 00:08 on the Fajr date, not
+// 00:08 on the previous day, 24 hours early.
+function anchorTimeToFajrDate(hours: number, minutes: number, fajrDateISO: string, timezone: string): Date {
+  const dateISO = hours >= 12 ? addDaysISO(fajrDateISO, -1) : fajrDateISO;
+  return wallTimeToInstant(dateISO, `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`, timezone);
+}
+
+// A prayer wall time (HH:MM, in the location's timezone) shown as
+// a 12-hour clock time. Pure string formatting on purpose: turning
+// it into a Date in the browser's timezone would move it by the
+// timezone difference.
 function formatPrayerTime(timeStr: string): string {
   const [hours, minutes] = timeStr.split(':').map(Number);
-  const date = new Date();
-  date.setHours(hours, minutes);
-  
-  return date.toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true
-  });
+  const suffix = hours >= 12 ? 'PM' : 'AM';
+  const hour12 = hours % 12 === 0 ? 12 : hours % 12;
+  return `${hour12}:${String(minutes).padStart(2, '0')} ${suffix}`;
 }
 
 function formatGregorianDate(date: Date): string {
   const tomorrow = new Date(date);
   tomorrow.setDate(tomorrow.getDate() + 1);
-  
+
   return tomorrow.toLocaleDateString('en-US', {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
     year: 'numeric'
   });
+}
+
+function formatFajrDate(date: Date, timezone?: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone, weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
+    }).format(date);
+  } catch {
+    return date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  }
 }
 
 function App() {
@@ -260,6 +371,21 @@ function App() {
 
   const [hijriDate, setHijriDate] = useState<HijriDate | null>(null);
   const [retryCount, setRetryCount] = useState(0);
+
+  // Reverse bedtime planner (UX flow, Nov 2026): instead of "I go to
+  // bed at X, when should I wake?", "I want to wake at X, when should
+  // I go to bed?" Sleep target is actual sleep, not time in bed:
+  // bedtime = wake time - target - 15 min fall-asleep buffer.
+  const [plannerMode, setPlannerMode] = useState<'bedtime' | 'wake'>(() => {
+    try {
+      return localStorage.getItem('suhoor-planner-mode') === 'wake' ? 'wake' : 'bedtime';
+    } catch {
+      return 'bedtime';
+    }
+  });
+  const [desiredWakeTime, setDesiredWakeTime] = useState('04:30');
+  const [desiredWakeTouched, setDesiredWakeTouched] = useState(false);
+  const [sleepTargetMinutes, setSleepTargetMinutes] = useState(480);
 
   // Remember the visitor's choices on this device.
   useEffect(() => {
@@ -319,6 +445,14 @@ function App() {
 
   useEffect(() => {
     try {
+      localStorage.setItem('suhoor-planner-mode', plannerMode);
+    } catch {
+      // Storage is a convenience, not a requirement.
+    }
+  }, [plannerMode]);
+
+  useEffect(() => {
+    try {
       const time = `${bedTime.getHours().toString().padStart(2, '0')}:${bedTime.getMinutes().toString().padStart(2, '0')}`;
       localStorage.setItem('suhoor-bedtime', time);
     } catch {
@@ -339,38 +473,81 @@ function App() {
       setLoading(true);
       setError(null);
       try {
-        const timingsUrl = location.latitude !== undefined && location.longitude !== undefined
-          ? `https://api.aladhan.com/v1/timings?latitude=${location.latitude}&longitude=${location.longitude}&method=2&school=${school}`
-          : `https://api.aladhan.com/v1/timingsByCity?city=${encodeURIComponent(location.city)}&country=${encodeURIComponent(location.country)}&method=2&school=${school}`;
-        const response = await fetch(timingsUrl);
-        const data = await response.json();
-        
-        if (data.code === 200 && data.status === 'OK') {
-          if (!data.data?.timings?.Fajr) {
+        // P0: fetch Fajr for the actual target date, not today's Fajr
+        // reused for tomorrow. Aladhan takes the date in the path:
+        // /timingsByCity/DD-MM-YYYY and /timings/DD-MM-YYYY.
+        // Fetch today and tomorrow (browser dates), then pick the
+        // next Fajr that is still in the future. After midnight that
+        // is today's Fajr; in the evening it is tomorrow's. Fetching
+        // both also covers a location timezone that is a day ahead
+        // of (or behind) the browser.
+        const fetchForDate = async (dateDDMMYYYY: string) => {
+          const timingsUrl = location.latitude !== undefined && location.longitude !== undefined
+            ? `https://api.aladhan.com/v1/timings/${dateDDMMYYYY}?latitude=${location.latitude}&longitude=${location.longitude}&method=2&school=${school}`
+            : `https://api.aladhan.com/v1/timingsByCity/${dateDDMMYYYY}?city=${encodeURIComponent(location.city)}&country=${encodeURIComponent(location.country)}&method=2&school=${school}`;
+          const response = await fetch(timingsUrl);
+          return response.json();
+        };
+        const now = new Date();
+        const todayStr = formatDateDDMMYYYY(now);
+        const tomorrow = new Date(now);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        const tomorrowStr = formatDateDDMMYYYY(tomorrow);
+        const [todayData, tomorrowData] = await Promise.all([
+          fetchForDate(todayStr).catch(() => null),
+          fetchForDate(tomorrowStr).catch(() => null),
+        ]);
+        const candidates = [todayData, tomorrowData].filter(
+          (d): d is typeof todayData & { data: { timings: { Fajr: string }; meta: { timezone: string }; date: { gregorian: { date: string } } } } =>
+            !!d && d.code === 200 && d.status === 'OK' && !!d.data?.timings?.Fajr
+        );
+        if (candidates.length === 0) {
+          // Fall back to the old undated call once, rather than
+          // showing nothing if the dated endpoint is unavailable.
+          const fallbackUrl = location.latitude !== undefined && location.longitude !== undefined
+            ? `https://api.aladhan.com/v1/timings?latitude=${location.latitude}&longitude=${location.longitude}&method=2&school=${school}`
+            : `https://api.aladhan.com/v1/timingsByCity?city=${encodeURIComponent(location.city)}&country=${encodeURIComponent(location.country)}&method=2&school=${school}`;
+          const fallbackResponse = await fetch(fallbackUrl);
+          const fallback = await fallbackResponse.json();
+          if (fallback.code !== 200 || fallback.status !== 'OK' || !fallback.data?.timings?.Fajr) {
             trackEvent('times_loaded_error');
             setError({
-              type: 'LOCATION',
-              message: 'Invalid city/country combination. Please check your location details.'
+              type: 'API',
+              message: 'Could not find prayer times for this location. Please verify city and country.'
             });
             return;
           }
-          trackEvent('times_loaded_success');
-          setPrayerTimes({
-            Fajr: data.data.timings.Fajr,
-            Dhuhr: data.data.timings.Dhuhr,
-            Asr: data.data.timings.Asr,
-            Maghrib: data.data.timings.Maghrib,
-            Isha: data.data.timings.Isha,
-            timezone: data.data.meta.timezone,
-            method: data.data.meta.method
-          });
-        } else {
-          trackEvent('times_loaded_error');
-          setError({
-            type: 'API',
-            message: 'Could not find prayer times for this location. Please verify city and country.'
-          });
+          candidates.push(fallback);
         }
+        // Pick the next Fajr in the future. A candidate whose
+        // gregorian date is missing (fallback) is treated as tomorrow.
+        const nowMs = Date.now();
+        let chosen = candidates[candidates.length - 1];
+        for (const candidate of candidates) {
+          const tz = candidate.data.meta.timezone as string;
+          const dateISO = candidate.data.date?.gregorian?.date
+            ? gregorianDDMMYYYYToISO(candidate.data.date.gregorian.date as string)
+            : formatDateISO(...Object.values(datePartsInZone(new Date(nowMs + 86400000), tz)) as [number, number, number]);
+          const fajrInstant = wallTimeToInstant(dateISO, candidate.data.timings.Fajr as string, tz);
+          if (fajrInstant.getTime() > nowMs) {
+            chosen = candidate;
+            break;
+          }
+        }
+        trackEvent('times_loaded_success');
+        const chosenDateISO = chosen.data.date?.gregorian?.date
+          ? gregorianDDMMYYYYToISO(chosen.data.date.gregorian.date as string)
+          : formatDateISO(...Object.values(datePartsInZone(new Date(nowMs + 86400000), chosen.data.meta.timezone as string)) as [number, number, number]);
+        setPrayerTimes({
+          Fajr: chosen.data.timings.Fajr,
+          Dhuhr: chosen.data.timings.Dhuhr,
+          Asr: chosen.data.timings.Asr,
+          Maghrib: chosen.data.timings.Maghrib,
+          Isha: chosen.data.timings.Isha,
+          timezone: chosen.data.meta.timezone,
+          method: chosen.data.meta.method,
+          fajrDate: chosenDateISO,
+        });
       } catch {
         trackEvent('times_loaded_error');
         setError({
@@ -388,8 +565,13 @@ function App() {
   useEffect(() => {
     async function fetchHijriDate() {
       try {
+        // Hijri date for the Fajr date this plan is anchored to,
+        // not always tomorrow.
+        const target = prayerTimes?.fajrDate
+          ? (() => { const [y, m, d] = prayerTimes.fajrDate.split('-'); return `${d}-${m}-${y}`; })()
+          : getTomorrowDate();
         const response = await fetch(
-          `https://api.aladhan.com/v1/gToH/${getTomorrowDate()}`
+          `https://api.aladhan.com/v1/gToH/${target}`
         );
         const data = await response.json();
         if (data.code === 200 && data.data) {
@@ -401,12 +583,70 @@ function App() {
     }
 
     fetchHijriDate();
-  }, []);
+  }, [prayerTimes?.fajrDate]);
+
+  // --- P0: Fajr, bedtime and wake times, all anchored to the same
+  // Fajr date, in the location's timezone. ---
+  const displayTimezone = prayerTimes?.timezone;
+  const browserTimezone = (() => {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; }
+  })();
+  const timezoneMismatch = !!displayTimezone && !!browserTimezone && displayTimezone !== browserTimezone;
+
+  // Fajr instant for the target date, in the location's timezone.
+  const fajrTime = prayerTimes
+    ? wallTimeToInstant(prayerTimes.fajrDate, prayerTimes.Fajr, prayerTimes.timezone)
+    : null;
+  const fajrLabel = (() => {
+    if (!prayerTimes || !fajrTime) return 'Tomorrow';
+    const todayInZone = datePartsInZone(new Date(), prayerTimes.timezone);
+    const fajrInZone = datePartsInZone(fajrTime, prayerTimes.timezone);
+    return todayInZone.year === fajrInZone.year && todayInZone.month === fajrInZone.month && todayInZone.day === fajrInZone.day
+      ? 'Today' : 'Tomorrow';
+  })();
+
+  // Effective bedtime: the bedtime HH:MM anchored to the Fajr date
+  // (evening = night before Fajr, after midnight = same morning).
+  // This is what fixes BUG-05; the raw bedTime Date's calendar day
+  // is no longer used for any calculation.
+  const effectiveBedTime = prayerTimes
+    ? anchorTimeToFajrDate(bedTime.getHours(), bedTime.getMinutes(), prayerTimes.fajrDate, prayerTimes.timezone)
+    : bedTime;
 
   const sleepSchedule: SleepSchedule = {
-    bedTime,
-    sleepCycles: calculateSleepCycles(bedTime),
+    bedTime: effectiveBedTime,
+    sleepCycles: calculateSleepCycles(effectiveBedTime),
   };
+
+  // Reverse planner: desired wake time anchored to the Fajr date,
+  // bedtime = wake - sleep target - 15 min buffer.
+  const desiredWakeInstant = prayerTimes
+    ? (() => { const [h, m] = desiredWakeTime.split(':').map(Number); return anchorTimeToFajrDate(h, m, prayerTimes.fajrDate, prayerTimes.timezone); })()
+    : null;
+  const reverseBedtimeInstant = desiredWakeInstant
+    ? new Date(desiredWakeInstant.getTime() - (sleepTargetMinutes + 15) * MILLISECONDS_IN_MINUTE)
+    : null;
+  const reverseMinutesToFajr = fajrTime && desiredWakeInstant
+    ? Math.floor((fajrTime.getTime() - desiredWakeInstant.getTime()) / MILLISECONDS_IN_MINUTE)
+    : null;
+  const reverseWindow = reverseMinutesToFajr === null ? null
+    : reverseMinutesToFajr >= 20 && reverseMinutesToFajr <= 90 ? 'suggested'
+    : reverseMinutesToFajr > 0 && reverseMinutesToFajr < 20 ? 'tight'
+    : reverseMinutesToFajr <= 0 ? 'late' : 'early';
+  const reverseBedtimePassed = reverseBedtimeInstant ? reverseBedtimeInstant.getTime() < currentTime.getTime() : false;
+  const sleepTargetOptions = [420, 450, 480, 540];
+
+  // Default the reverse wake time to 60 minutes before Fajr, once,
+  // so it is sensible for any location instead of a fixed 04:30
+  // that could be after Fajr in summer or hours early in winter.
+  useEffect(() => {
+    if (fajrTime && !desiredWakeTouched) {
+      const defaultWake = new Date(fajrTime.getTime() - 60 * MILLISECONDS_IN_MINUTE);
+      setDesiredWakeTime(formatInstant24(defaultWake, displayTimezone));
+    }
+    // Only when Fajr first loads; the user changing it must win.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fajrTime]);
 
   const handleBedTimeChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const timeValue = event.target.value;
@@ -441,18 +681,6 @@ function App() {
     return `${tomorrow.getDate()}-${tomorrow.getMonth() + 1}-${tomorrow.getFullYear()}`;
   };
 
-  const getFajrDateTime = () => {
-    if (!prayerTimes?.Fajr) return null;
-    
-    const [hours, minutes] = prayerTimes.Fajr.split(':').map(Number);
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    tomorrow.setHours(hours, minutes, 0, 0);
-    
-    return tomorrow;
-  };
-
-  const fajrTime = getFajrDateTime();
   const isNearFajr = fajrTime && Math.abs(currentTime.getTime() - fajrTime.getTime()) <= 30 * MILLISECONDS_IN_MINUTE;
   const moonIconPath = moonIcon;
 
@@ -466,31 +694,44 @@ function App() {
             <img src={lanternIcon} alt="Moroccan lantern" className="w-10 h-10" />
           </div>
           <p className="text-[#d4af37]/90 text-lg mb-2">
-            Plan your sleep schedule for a blessed Ramadan
+            Sleep plan for Suhoor &amp; Fajr
           </p>
-          <p className="inline-block px-4 py-1 rounded-full bg-[#d4af37]/10 border border-[#d4af37]/40 text-[#d4af37] text-sm font-medium tracking-wide mb-2">
-            🪔 Suhoor nights • lantern light before Fajr
-          </p>
-          <div className="flex items-center justify-center gap-3 mb-2">
-            <img src={datesIcon} alt="Dates for Suhoor" className="h-8 w-auto" />
-            <span className="text-[#e9dcc3] text-sm">Dates on the table, night still quiet, Fajr ahead</span>
-            <img src={datesIcon} alt="Dates for Suhoor" className="h-8 w-auto -scale-x-100" />
-          </div>
           <div className="flex flex-col items-center gap-1">
             <p className="text-[#e9dcc3] text-sm font-medium">
               {hijriDate && `${hijriDate.day} ${hijriDate.month.en} ${hijriDate.year} AH`}
             </p>
             <p className="text-[#d4af37]/80 text-sm">
-              {formatGregorianDate(new Date())}
+              {fajrTime ? formatFajrDate(fajrTime, displayTimezone) : formatGregorianDate(new Date())}
             </p>
           </div>
         </div>
+
+        {/* UX flow: three steps, in order, so a first-time visitor
+            knows what to do without reading the whole page. */}
+        <ol className="grid grid-cols-3 gap-3 mb-8 text-sm text-center">
+          <li className="bg-[#122f28]/70 rounded-lg p-3 border border-[#d4af37]/40 flex flex-col items-center gap-1">
+            <MapPin className="w-5 h-5 text-[#d4af37]" /><strong className="text-[#d4af37]">1 · City</strong>
+          </li>
+          <li className="bg-[#122f28]/70 rounded-lg p-3 border border-[#d4af37]/40 flex flex-col items-center gap-1">
+            <Sunrise className="w-5 h-5 text-[#d4af37]" /><strong className="text-[#d4af37]">2 · Fajr</strong>
+          </li>
+          <li className="bg-[#122f28]/70 rounded-lg p-3 border border-[#d4af37]/40 flex flex-col items-center gap-1">
+            <MoonStar className="w-5 h-5 text-[#d4af37]" /><strong className="text-[#d4af37]">3 · Plan</strong>
+          </li>
+        </ol>
+
+        {timezoneMismatch && (
+          <div className="mb-8 p-4 rounded-lg bg-yellow-100/95 border border-yellow-500 text-yellow-900 text-sm">
+            <strong>Heads up on timezones:</strong> your device is in {browserTimezone}, but {location.city} is in {displayTimezone}.
+            Times on this page are in {location.city}&rsquo;s time, so if you are not in {location.city}, these wake times are for someone there, not for your device clock.
+          </div>
+        )}
 
         <div className="grid gap-6 md:grid-cols-2 mb-8">
           <div className="bg-[#122f28]/70 backdrop-blur-sm rounded-xl p-6 shadow-lg border border-[#d4af37]/40 hover:border-[#d4af37] transition-colors">
             <div className="flex items-center gap-2 mb-6">
               <MapPin className="w-5 h-5 text-[#d4af37]" />
-              <h2 className="text-xl font-semibold text-[#d4af37]">Location Settings</h2>
+              <h2 className="text-xl font-semibold text-[#d4af37]">1. Location Settings</h2>
             </div>
             <div className="space-y-4">
               <div className="relative">
@@ -544,15 +785,12 @@ function App() {
               <p className="text-sm text-[#e9dcc3]">
                 Showing times for: <span className="font-medium text-[#f5f0e6]">{location.displayName ?? placeDisplayName(location.city, location.state, location.country)}</span>
               </p>
-              <p className="text-xs text-[#d4af37]/80">
-                Pick a place from the list to update times. Saved on this device, so you only enter it once.
-                Place search is free, by Nominatim / © OpenStreetMap contributors.
-              </p>
+              <p className="text-xs text-[#d4af37]/80">✓ Saved on this device · Free search, Nominatim</p>
             </div>
           </div>
 
           <div className="bg-[#122f28]/70 backdrop-blur-sm rounded-xl p-6 shadow-lg border border-[#d4af37]/40 hover:border-[#d4af37] transition-colors">
-            <h2 className="text-xl font-semibold mb-4 text-[#d4af37]">Prayer Times</h2>
+            <h2 className="text-xl font-semibold mb-4 text-[#d4af37]">2. Prayer Times</h2>
             <fieldset className="mb-6">
               <legend className="block text-sm font-medium text-[#e9dcc3] mb-2">Asr timing</legend>
               <div className="flex flex-wrap gap-4">
@@ -579,9 +817,7 @@ function App() {
                   Hanafi
                 </label>
               </div>
-              <p className="mt-2 text-xs text-[#e9dcc3]/60">
-                ISNA method for all prayers. Hanafi only moves Asr later; Fajr and Suhoor times do not change. Saved on this device.
-              </p>
+              <p className="mt-2 text-xs text-[#e9dcc3]/60">ISNA · Hanafi moves Asr only</p>
             </fieldset>
             {loading ? (
               <div className="flex items-center justify-center h-[200px]">
@@ -624,7 +860,7 @@ function App() {
                       const isPrayerFajr = prayer === 'Fajr';
                       const shouldHighlight = isPrayerFajr && isNearFajr;
                       const formattedTime = formatPrayerTime(time);
-                      const displayTime = isPrayerFajr ? `${formattedTime} (Tomorrow)` : formattedTime;
+                      const displayTime = isPrayerFajr ? `${formattedTime} (${fajrLabel})` : formattedTime;
                       
                       return (
                         <div
@@ -649,26 +885,130 @@ function App() {
         </div>
 
         <div className="bg-[#122f28]/70 backdrop-blur-sm rounded-xl p-6 shadow-lg mb-8 border border-[#d4af37]/40 hover:border-[#d4af37] transition-colors">
-          <div className="grid gap-6 md:grid-cols-2">
-            <div>
-              <label htmlFor="bedTime" className="block text-sm font-medium text-[#e9dcc3] mb-2">
-                I plan to go to bed at:
-                <span className="ml-2 text-[#d4af37] text-xs font-normal">
-                  (includes 15-minute buffer to fall asleep)
-                </span>
-              </label>
-              <input
-                type="time"
-                id="bedTime"
-                value={`${bedTime.getHours().toString().padStart(2, '0')}:${bedTime.getMinutes().toString().padStart(2, '0')}`}
-                onChange={handleBedTimeChange}
-                className="w-full bg-[#071e1b]/70 text-[#f5f0e6] px-4 py-2 rounded-lg border border-[#d4af37]/40 focus:ring-2 focus:ring-[#d4af37] focus:border-[#d4af37] focus:outline-none"
-              />
-              <p className="mt-2 text-sm text-[#d4af37]">
-                Actual sleep start: {formatTime(new Date(bedTime.getTime() + 15 * 60000))}
-              </p>
-            </div>
+          <h2 className="text-xl font-semibold mb-2 text-[#d4af37]">3. Plan your night</h2>
+          <p className="text-sm text-[#e9dcc3]/80 mb-4">Bedtime → wake time, or wake time → bedtime.</p>
+          <div className="flex flex-wrap gap-2 mb-6" role="group" aria-label="Planning direction">
+            <button
+              type="button"
+              aria-pressed={plannerMode === 'bedtime'}
+              onClick={() => { setPlannerMode('bedtime'); trackEvent('planner_mode_bedtime'); }}
+              className={`px-4 py-2 rounded-lg text-sm font-medium border transition-colors ${plannerMode === 'bedtime' ? 'bg-[#d4af37] text-[#071e1b] border-[#d4af37]' : 'bg-[#071e1b]/70 text-[#e9dcc3] border-[#d4af37]/40 hover:border-[#d4af37]'}`}
+            >
+              <span className="inline-flex items-center gap-2"><BedDouble className="w-4 h-4" /> Bedtime</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={plannerMode === 'wake'}
+              onClick={() => { setPlannerMode('wake'); trackEvent('planner_mode_wake'); }}
+              className={`px-4 py-2 rounded-lg text-sm font-medium border transition-colors ${plannerMode === 'wake' ? 'bg-[#d4af37] text-[#071e1b] border-[#d4af37]' : 'bg-[#071e1b]/70 text-[#e9dcc3] border-[#d4af37]/40 hover:border-[#d4af37]'}`}
+            >
+              <span className="inline-flex items-center gap-2"><AlarmClock className="w-4 h-4" /> Wake time</span>
+            </button>
           </div>
+
+          {plannerMode === 'bedtime' ? (
+            <div className="grid gap-6 md:grid-cols-2">
+              <div>
+                <label htmlFor="bedTime" className="block text-sm font-medium text-[#e9dcc3] mb-2">
+                  I plan to go to bed at:
+                  <span className="ml-2 text-[#d4af37] text-xs font-normal">
+                    (includes 15-minute buffer to fall asleep)
+                  </span>
+                </label>
+                <input
+                  type="time"
+                  id="bedTime"
+                  value={`${bedTime.getHours().toString().padStart(2, '0')}:${bedTime.getMinutes().toString().padStart(2, '0')}`}
+                  onChange={handleBedTimeChange}
+                  className="w-full bg-[#071e1b]/70 text-[#f5f0e6] px-4 py-2 rounded-lg border border-[#d4af37]/40 focus:ring-2 focus:ring-[#d4af37] focus:border-[#d4af37] focus:outline-none"
+                />
+                <p className="mt-2 text-sm text-[#d4af37]">
+                  Actual sleep start: {formatInstant(new Date(effectiveBedTime.getTime() + 15 * 60000), displayTimezone)}
+                </p>
+                <p className="mt-2 text-xs text-[#e9dcc3]/60">🌙 Evening = night before Fajr · After midnight = same morning</p>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              <div className="grid gap-6 md:grid-cols-2">
+                <div>
+                  <label htmlFor="desiredWakeTime" className="block text-sm font-medium text-[#e9dcc3] mb-2">
+                    I want to wake up at:
+                  </label>
+                  <input
+                    type="time"
+                    id="desiredWakeTime"
+                    value={desiredWakeTime}
+                    onChange={(event) => { setDesiredWakeTime(event.target.value); setDesiredWakeTouched(true); trackEvent('wake_time_changed'); }}
+                    className="w-full bg-[#071e1b]/70 text-[#f5f0e6] px-4 py-2 rounded-lg border border-[#d4af37]/40 focus:ring-2 focus:ring-[#d4af37] focus:border-[#d4af37] focus:outline-none"
+                  />
+                  <p className="mt-2 text-xs text-[#e9dcc3]/60">⏰ Defaults to Fajr − 60 min</p>
+                </div>
+                <div>
+                  <span className="block text-sm font-medium text-[#e9dcc3] mb-2">Sleep I want:</span>
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Sleep target">
+                    {sleepTargetOptions.map((target) => (
+                      <button
+                        key={target}
+                        type="button"
+                        aria-pressed={sleepTargetMinutes === target}
+                        onClick={() => setSleepTargetMinutes(target)}
+                        className={`px-3 py-2 rounded-lg text-sm font-medium border transition-colors ${sleepTargetMinutes === target ? 'bg-[#d4af37] text-[#071e1b] border-[#d4af37]' : 'bg-[#071e1b]/70 text-[#e9dcc3] border-[#d4af37]/40 hover:border-[#d4af37]'}`}
+                      >
+                        {formatDuration(target / 60)}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-xs text-[#e9dcc3]/60">Actual sleep, not time in bed · ≥7h recommended</p>
+                </div>
+              </div>
+
+              {fajrTime && desiredWakeInstant && reverseBedtimeInstant && reverseMinutesToFajr !== null && (
+                <div className="bg-[#071e1b]/70 rounded-lg p-4 border border-[#d4af37]/40">
+                  <p className="text-sm text-[#e9dcc3]/70 mb-1">To wake at {formatInstant(desiredWakeInstant, displayTimezone)} and get {formatDuration(sleepTargetMinutes / 60)} of sleep, go to bed by:</p>
+                  <p className="text-3xl font-bold text-[#d4af37] mb-2">
+                    {formatInstant(reverseBedtimeInstant, displayTimezone)}
+                    <span className="text-base font-medium text-[#e9dcc3]/80 ml-2">
+                      {reverseBedtimeInstant.getTime() < fajrTime.getTime() - 12 * 60 * 60000 ? 'the evening before' : 'early this morning'}
+                    </span>
+                  </p>
+                  <p className="text-sm text-[#e9dcc3]/80">
+                    That is {formatDuration((sleepTargetMinutes + 15) / 60)} in bed, including the 15-minute fall-asleep buffer.
+                    Your wake time is {reverseMinutesToFajr > 0 ? `${formatMinutesDuration(reverseMinutesToFajr)} before Fajr` : reverseMinutesToFajr === 0 ? 'at Fajr' : `${formatMinutesDuration(reverseMinutesToFajr)} after Fajr`}.
+                  </p>
+                  {reverseMinutesToFajr >= 30 && (
+                    <p className="text-sm font-medium text-[#d4af37] mt-2">🌙 You also have time for Tahajjud</p>
+                  )}
+                  {reverseWindow === 'suggested' && (
+                    <p className="text-sm text-teal-300 mt-2">✨ Suggested for Suhoor — 20–90 minutes before Fajr.</p>
+                  )}
+                  {reverseWindow === 'tight' && (
+                    <p className="text-sm text-yellow-300 mt-2">⚡️ Tight for Suhoor — under 20 minutes before Fajr. You will be rushing.</p>
+                  )}
+                  {reverseWindow === 'late' && (
+                    <p className="text-sm text-red-300 mt-2">😴 Too late for Suhoor — that wake time is at or after Fajr. Pick an earlier wake time.</p>
+                  )}
+                  {reverseBedtimePassed && (
+                    <p className="text-sm text-yellow-300 mt-2">That bedtime has already passed for this Fajr. Use this as tomorrow&rsquo;s plan, or pick a shorter sleep target or a later wake time.</p>
+                  )}
+                  <div className="mt-4 pt-3 border-t border-[#d4af37]/20">
+                    <p className="text-xs font-medium text-[#e9dcc3]/70 mb-2">Also, same wake time:</p>
+                    <ul className="grid gap-1 sm:grid-cols-2 text-sm text-[#e9dcc3]/80">
+                      {sleepTargetOptions.map((target) => {
+                        const bed = new Date(desiredWakeInstant.getTime() - (target + 15) * MILLISECONDS_IN_MINUTE);
+                        return (
+                          <li key={target}>
+                            {formatDuration(target / 60)} of sleep → bed by {formatInstant(bed, displayTimezone)}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <p className="text-xs text-[#e9dcc3]/60 mt-3">⏱ Duration plan, not cycle plan — try &ldquo;Bedtime&rdquo; for cycle-aligned times.</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="bg-[#122f28]/70 backdrop-blur-sm rounded-xl p-6 shadow-lg border border-[#d4af37]/40 hover:border-[#d4af37]">
@@ -679,29 +1019,34 @@ function App() {
             </div>
             {fajrTime && (
               <div className="mt-2 p-3 bg-[#071e1b]/70 rounded-lg border border-[#d4af37]/40">
-                <div className="flex items-center justify-center gap-2">
+                <div className="flex items-center justify-center gap-2 flex-wrap">
                   <img src={moonIconPath} alt="Moon" className="w-4 h-4 text-[#d4af37]" />
                   <span className="text-[#d4af37] font-medium">
-                    Tomorrow's Fajr: {prayerTimes?.Fajr ? formatPrayerTime(prayerTimes.Fajr) : ''}
+                    {fajrLabel}&rsquo;s Fajr: {prayerTimes?.Fajr ? formatPrayerTime(prayerTimes.Fajr) : ''}
+                  </span>
+                  <span className="text-[#e9dcc3]/70 text-sm">
+                    • Suhoor window: {formatInstant(new Date(fajrTime.getTime() - 90 * MILLISECONDS_IN_MINUTE), displayTimezone)} – {formatInstant(new Date(fajrTime.getTime() - 20 * MILLISECONDS_IN_MINUTE), displayTimezone)}
                   </span>
                 </div>
               </div>
             )}
           </div>
 
+          {plannerMode === 'bedtime' ? (
+            <>
           <div className="mb-6 p-4 bg-[#071e1b]/60 rounded-lg border border-[#d4af37]/40">
             <div className="grid grid-cols-3 gap-4">
               <div className="flex items-center gap-3">
                 <div className="w-4 h-4 rounded-full bg-teal-500"></div>
-                <span className="text-sm font-medium text-[#e9dcc3]">✨ Suggested Suhoor window</span>
+                <span className="text-sm font-medium text-[#e9dcc3]">✨ Suggested</span>
               </div>
               <div className="flex items-center gap-3">
                 <div className="w-4 h-4 rounded-full bg-yellow-600"></div>
-                <span className="text-sm font-medium text-[#e9dcc3]">⚡️ Tight Suhoor window</span>
+                <span className="text-sm font-medium text-[#e9dcc3]">⚡️ Tight</span>
               </div>
               <div className="flex items-center gap-3">
                 <div className="w-4 h-4 rounded-full bg-red-500"></div>
-                <span className="text-sm font-medium text-[#e9dcc3]">😴 Missed Suhoor</span>
+                <span className="text-sm font-medium text-[#e9dcc3]">😴 Missed</span>
               </div>
             </div>
           </div>
@@ -748,7 +1093,7 @@ function App() {
                         ? 'text-teal-700' 
                         : 'text-[#e9dcc3]'
                     }`}>
-                      {formatTime(cycle.wakeTime)}
+                      {formatInstant(cycle.wakeTime, displayTimezone)}
                     </p>
                     <p className={`text-sm font-medium ${
                       isLateWakeup 
@@ -822,82 +1167,35 @@ function App() {
               );
             })}
           </div>
+            </>
+          ) : (
+            <p className="text-sm text-[#e9dcc3]/80">
+              Your bedtime is shown above, in step 3. Switch to 🛏 Bedtime for cycle-aligned wake times.
+            </p>
+          )}
         </div>
 
         <div className="mt-4 space-y-4">
-          <div className="bg-[#071e1b]/70 backdrop-blur-sm rounded-lg p-4 border border-[#d4af37]/40">
-            <p className="text-sm text-[#e9dcc3]/80">
-              A Suhoor planning aid, not a medical or certified sleep app.
-              Wake-up times are estimates based on average 90-minute cycles
-              and a 15-minute fall-asleep buffer. They are suggestions to
-              help you wake in time for Suhoor and Fajr feeling less groggy,
-              not a guarantee. If you regularly wake groggy, snore heavily,
-              or struggle to stay asleep, please speak to a clinician.
-            </p>
-          </div>
-          <div className="bg-[#071e1b]/70 backdrop-blur-sm rounded-lg p-4 text-sm text-[#e9dcc3]/80 border border-[#d4af37]/40">
-            <div className="flex items-start gap-2">
-              <img src={moonIconPath} alt="Moon" className="w-4 h-4 text-[#d4af37] mt-0.5" />
-              <p>
-                Includes 15-minute buffer to account for time to fall asleep. 
-                Each sleep cycle is about 90 minutes, but real cycles vary roughly 70-120 minutes, so these are estimates, not exact times. Green times give you 20-90 minutes 
-                before Fajr, a suggested window for Suhoor.
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-[#071e1b]/70 backdrop-blur-sm rounded-lg p-4 border border-[#d4af37]/40">
-            <div className="flex items-start gap-2 mb-3">
-              <div className="flex-shrink-0">
-                <Clock className="w-4 h-4 text-[#d4af37] mt-1" />
-              </div>
-              <div className="space-y-2">
-                <h3 className="text-sm font-semibold text-[#d4af37]">About Sleep Cycles</h3>
-                <p className="text-sm text-[#e9dcc3]/80">
-                  Sleep cycles typically last 70-120 minutes, with each cycle consisting of different stages of sleep. The calculator uses an average of 90 minutes for planning. 
-                  Waking up at the end of a cycle helps you feel more refreshed.
-                </p>
-                <div className="pt-2 space-y-1">
-                  <p className="text-xs text-[#e9dcc3]/60">Academic Reference:</p>
-                  <ul className="text-xs text-[#e9dcc3] space-y-1">
-                    <li>
-                      <a href="https://www.sleepfoundation.org/stages-of-sleep" 
-                         target="_blank" 
-                         rel="noopener noreferrer"
-                         className="hover:text-[#d4af37] underline">
-                        "Stages of Sleep" - National Sleep Foundation
-                      </a>
-                    </li>
-                  </ul>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="bg-[#071e1b]/70 backdrop-blur-sm rounded-lg p-4 border border-[#d4af37]/40">
-            <div className="flex items-start gap-2 mb-3">
-              <div className="flex-shrink-0">
-                <Clock className="w-4 h-4 text-[#d4af37] mt-1" />
-              </div>
-              <div className="space-y-2">
-                <h3 className="text-sm font-semibold text-[#d4af37]">🌙 Set yourself up for a good night's sleep</h3>
-                <p className="text-sm text-[#e9dcc3]/80">
-                  A good wake-up starts the night before. These are general
-                  habits, not medical advice, and they work best together,
-                  not as a single trick.
-                </p>
-                <ul className="text-sm text-[#e9dcc3]/80 space-y-2 list-disc list-inside">
-                  <li>Keep bedtime and wake time as regular as you can, even on non-fasting days — regularity strengthens your body clock.</li>
-                  <li>Wind down 30 minutes before bed: dim the lights, put screens down, and leave heavy news and work for tomorrow.</li>
-                  <li>Keep the room cool, dark, and quiet — around 65°F / 18°C if you can — so street light or early light does not wake you early.</li>
-                  <li>After Iftar, keep caffeine low. Caffeine blocks sleep pressure and can fragment deep sleep, even when you still fall asleep — so try smaller amounts, or non-caffeinated or decaf versions, especially close to bedtime.</li>
-                  <li>Keep Suhoor and Iftar balanced, not too heavy, spicy, or sugary right before bed. Spread water between Iftar and Suhoor instead of one big rush at Suhoor.</li>
-                  <li>After Fajr, get morning light and a short walk. It helps shake off grogginess and anchors the next night's sleep.</li>
-                  <li>If you nap in the day, keep it short — about 20–30 minutes — or a full cycle, and not too late, so night sleep still comes easily.</li>
-                  <li>When you wake, turn the light on, drink water, and move. No snooze — grogginess fades faster with light and movement than with lying back down.</li>
-                </ul>
-              </div>
-            </div>
-          </div>
+          <p className="text-xs text-[#e9dcc3]/70 flex items-start gap-2">
+            <Info className="w-4 h-4 text-[#d4af37] flex-shrink-0 mt-0.5" />
+            <span>Estimates, not medical advice · 90-min cycles (70–120 min) · 15-min buffer · Green = 20–90 min before Fajr · Fajr fetched for the target date, in your city&rsquo;s timezone. No cookies &middot; Anonymous counts only &middot; No city, bedtime, or wake time is sent. <a href="https://www.sleepfoundation.org/stages-of-sleep" target="_blank" rel="noopener noreferrer" className="hover:text-[#d4af37] underline">Sleep Foundation ↗</a></span>
+          </p>
+          <details className="bg-[#071e1b]/70 backdrop-blur-sm rounded-lg p-4 border border-[#d4af37]/40">
+            <summary className="text-sm font-semibold text-[#d4af37] cursor-pointer list-none flex items-center gap-2">
+              <MoonStar className="w-4 h-4" /> 🌙 Sleep well tonight — 8 habits
+            </summary>
+            <ul className="mt-3 grid gap-3 sm:grid-cols-2 text-sm text-[#e9dcc3]/80">
+              <li className="flex items-center gap-2"><Repeat className="w-4 h-4 text-[#d4af37] flex-shrink-0" /> Same times daily</li>
+              <li className="flex items-center gap-2"><MoonStar className="w-4 h-4 text-[#d4af37] flex-shrink-0" /> Wind down 30 min</li>
+              <li className="flex items-center gap-2"><Thermometer className="w-4 h-4 text-[#d4af37] flex-shrink-0" /> Cool, dark, quiet · ~65°F</li>
+              <li className="flex items-center gap-2"><Coffee className="w-4 h-4 text-[#d4af37] flex-shrink-0" /> Low caffeine after Iftar</li>
+              <li className="flex items-center gap-2"><UtensilsCrossed className="w-4 h-4 text-[#d4af37] flex-shrink-0" /> Light Iftar &amp; Suhoor</li>
+              <li className="flex items-center gap-2"><Sun className="w-4 h-4 text-[#d4af37] flex-shrink-0" /> Morning light + walk</li>
+              <li className="flex items-center gap-2"><Timer className="w-4 h-4 text-[#d4af37] flex-shrink-0" /> Nap 20–30 min</li>
+              <li className="flex items-center gap-2"><Lightbulb className="w-4 h-4 text-[#d4af37] flex-shrink-0" /> Light + <Droplets className="w-4 h-4 text-[#d4af37] flex-shrink-0" /> water, no snooze</li>
+            </ul>
+            <p className="text-xs text-[#e9dcc3]/60 mt-3">General habits, not medical advice.</p>
+          </details>
         </div>
       </div>
     </div>
