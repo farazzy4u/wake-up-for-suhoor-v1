@@ -42,6 +42,18 @@ interface HijriDate {
 
 const MILLISECONDS_IN_MINUTE = 60000;
 
+// Umami feature events (main/prod): anonymous event names only.
+// Never send city, country, coordinates, bedtime, or wake time,
+// and no event data properties. No-op if Umami has not loaded.
+function trackEvent(name: string) {
+  try {
+    const umami = (window as unknown as { umami?: { track?: (eventName: string) => void } }).umami;
+    umami?.track?.(name);
+  } catch {
+    // Analytics must never break the app.
+  }
+}
+
 function calculateSleepCycles(bedTime: Date): SleepCycle[] {
   const cycles: SleepCycle[] = [];
   const cycleLength = 90;
@@ -138,12 +150,14 @@ function App() {
         
         if (data.code === 200 && data.status === 'OK') {
           if (!data.data?.timings?.Fajr) {
+            trackEvent('times_loaded_error');
             setError({
               type: 'LOCATION',
               message: 'Invalid city/country combination. Please check your location details.'
             });
             return;
           }
+          trackEvent('times_loaded_success');
           setPrayerTimes({
             Fajr: data.data.timings.Fajr,
             Dhuhr: data.data.timings.Dhuhr,
@@ -154,12 +168,14 @@ function App() {
             method: data.data.meta.method
           });
         } else {
+          trackEvent('times_loaded_error');
           setError({
             type: 'API',
             message: 'Could not find prayer times for this location. Please verify city and country.'
           });
         }
-      } catch (err) {
+      } catch {
+        trackEvent('times_loaded_error');
         setError({
           type: 'GENERAL',
           message: 'Failed to fetch prayer times. Please check your internet connection.'
@@ -203,11 +219,13 @@ function App() {
       const newBedTime = new Date();
       newBedTime.setHours(hours, minutes, 0, 0);
       setBedTime(newBedTime);
+      trackEvent('bedtime_changed');
     }
   };
 
   const handleLocationSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    trackEvent('location_submitted');
     const formData = new FormData(e.target as HTMLFormElement);
     setLocation({
       city: formData.get('city') as string,
@@ -529,6 +547,9 @@ function App() {
               </div>
             </div>
           </div>
+          <p className="text-xs text-slate-500 text-center">
+            ⓘ No cookies · Anonymous counts only · No city, bedtime, or wake time is sent
+          </p>
         </div>
       </div>
     </div>
