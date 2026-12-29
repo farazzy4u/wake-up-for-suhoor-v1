@@ -5,7 +5,9 @@ import path from 'path';
 // https://vitejs.dev/config/
 export default defineConfig(() => ({
   plugins: [react()],
-  base: '/wake-up-for-suhoor-v1/',
+  // GitHub Pages serves under /wake-up-for-suhoor-v1/, Vercel serves
+  // at the domain root. Vercel sets VERCEL=1 in its build environment.
+  base: process.env.VERCEL ? '/' : '/wake-up-for-suhoor-v1/',
   optimizeDeps: {
     exclude: ['lucide-react'],
   },
