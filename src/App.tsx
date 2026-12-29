@@ -969,7 +969,7 @@ function App() {
                   <p className="text-3xl font-bold text-[#d4af37] mb-2">
                     {formatInstant(reverseBedtimeInstant, displayTimezone)}
                     <span className="text-base font-medium text-[#e9dcc3]/80 ml-2">
-                      {reverseBedtimeInstant.getTime() < fajrTime.getTime() - 12 * 60 * 60000 ? 'the evening before' : 'early this morning'}
+                      {Number(formatInstant24(reverseBedtimeInstant, displayTimezone).slice(0, 2)) >= 12 ? 'the evening before' : 'early that morning'}
                     </span>
                   </p>
                   <p className="text-sm text-[#e9dcc3]/80">
